@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>在线订单处理系统 · 逻辑与原理（脱敏示例）</title>
+<style>
+:root{
+  --bg:#ffffff; --fg:#1b1f24; --muted:#5b6572; --line:#d8dde4; --surface:#f5f7fa; --accent:#2f6feb;
+  --read:#3b7ddd; --write:#c2603a; --ctrl:#2f9e6f; --data:#8250df; --sim:#8a93a0;
+  --zone-browser:#eef4fb; --zone-core:#f3f7f1; --zone-third:#fbf3ee; --zone-db:#f4f1fa;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#14171c; --fg:#e6e9ee; --muted:#9aa4b2; --line:#333a44; --surface:#1d222a; --accent:#6ea0ff;
+    --read:#6ea0ff; --write:#e08a5f; --ctrl:#5cc79a; --data:#b58aff; --sim:#7d8794;
+    --zone-browser:#1a2230; --zone-core:#1a241c; --zone-third:#26201a; --zone-db:#221d2e;
+  }
+}
+html[data-theme="light"]{
+  --bg:#ffffff; --fg:#1b1f24; --muted:#5b6572; --line:#d8dde4; --surface:#f5f7fa; --accent:#2f6feb;
+  --read:#3b7ddd; --write:#c2603a; --ctrl:#2f9e6f; --data:#8250df; --sim:#8a93a0;
+  --zone-browser:#eef4fb; --zone-core:#f3f7f1; --zone-third:#fbf3ee; --zone-db:#f4f1fa;
+}
+html[data-theme="dark"]{
+  --bg:#14171c; --fg:#e6e9ee; --muted:#9aa4b2; --line:#333a44; --surface:#1d222a; --accent:#6ea0ff;
+  --read:#6ea0ff; --write:#e08a5f; --ctrl:#5cc79a; --data:#b58aff; --sim:#7d8794;
+  --zone-browser:#1a2230; --zone-core:#1a241c; --zone-third:#26201a; --zone-db:#221d2e;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:1240px;margin:0 auto;padding:16px}
+h1{font-size:18px;margin:4px 0 2px}
+.sub{color:var(--muted);font-size:12.5px;margin:0 0 12px}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.toolbar button{font:12.5px inherit;padding:5px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--fg);cursor:pointer}
+.toolbar button:hover{border-color:var(--accent)}
+.toolbar button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.chip{font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);cursor:pointer;background:var(--surface);color:var(--fg);user-select:none}
+.chip .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+.chip.off{opacity:.4;text-decoration:line-through}
+.diagram-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+svg{display:block;width:100%;min-width:980px;height:auto}
+.zone{stroke:var(--line);stroke-width:1;rx:12}
+.zone-title{font-size:12.5px;font-weight:600;fill:var(--muted)}
+.box{cursor:pointer}
+.box rect{fill:var(--surface);stroke:var(--line);stroke-width:1.2;rx:9;transition:stroke .15s}
+.box text{pointer-events:none}
+.box .t{font-size:12px;font-weight:600;fill:var(--fg)}
+.box .s{font-size:10px;fill:var(--muted)}
+.box:hover rect{stroke:var(--accent)}
+.edge{fill:none;stroke-width:1.6;cursor:pointer}
+.edge.read{stroke:var(--read)}
+.edge.write{stroke:var(--write)}
+.edge.ctrl{stroke:var(--ctrl);stroke-dasharray:7 5}
+.edge.data{stroke:var(--data);stroke-dasharray:2 4}
+.edge.sim{stroke:var(--sim);stroke-dasharray:2 4}
+.elabel{font-size:11px;font-weight:600;paint-order:stroke fill;stroke:var(--bg);stroke-width:3.5px;cursor:pointer}
+.elabel.read{fill:var(--read)}.elabel.write{fill:var(--write)}.elabel.ctrl{fill:var(--ctrl)}.elabel.data{fill:var(--data)}.elabel.sim{fill:var(--sim)}
+svg.has-sel .box:not(.hl){opacity:.28}
+svg.has-sel .edge:not(.hl){opacity:.12}
+svg.has-sel .elabel:not(.hl){opacity:.12}
+.box.hl rect{stroke:var(--accent);stroke-width:2.2}
+.edge.hl{stroke-width:2.8}
+.info-panel{margin-top:12px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;background:var(--surface);padding:10px 14px;font-size:13px;min-height:44px}
+.info-panel b{color:var(--accent)}
+.legend-list{margin:14px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:8px 20px}
+.legend-list li{font-size:12.8px;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--surface);cursor:pointer}
+.legend-list li:hover{border-color:var(--accent)}
+.legend-list .n{font-weight:700;margin-right:6px}
+.legend-list .d{color:var(--muted)}
+.note{margin-top:12px;font-size:12.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:10px}
+.swipe-hint{display:none;font-size:12px;color:var(--muted);margin:6px 2px}
+.editing text{cursor:text;outline:1px dashed var(--accent);outline-offset:2px}
+@media (max-width:900px){
+  .legend-list{grid-template-columns:1fr}
+  .swipe-hint{display:block}
+  .chips{margin-left:0}
+}
+@media print{.toolbar,.swipe-hint{display:none}.diagram-scroll{overflow:visible;border:none}svg{min-width:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>在线订单处理系统 · 逻辑与原理</h1>
+<p class="sub">脱敏演示基线：demo-order-core（示例数据，非真实业务）。点击方框或链路看说明；图例胶囊可过滤连线；双击文字可编辑。</p>
+<div class="toolbar">
+  <button id="btn-theme">切换明暗</button>
+  <button id="btn-export">导出 SVG</button>
+  <button id="btn-edit" aria-pressed="false">编辑模式：关</button>
+  <button id="btn-reset">重置高亮</button>
+  <div class="chips" id="chips">
+    <span class="chip" data-kind="read"><span class="dot" style="background:var(--read)"></span>读链路</span>
+    <span class="chip" data-kind="write"><span class="dot" style="background:var(--write)"></span>写链路</span>
+    <span class="chip" data-kind="ctrl"><span class="dot" style="background:var(--ctrl)"></span>控制/凭据</span>
+    <span class="chip" data-kind="data"><span class="dot" style="background:var(--data)"></span>落库</span>
+    <span class="chip" data-kind="sim"><span class="dot" style="background:var(--sim)"></span>仿真源</span>
+  </div>
+</div>
+<div class="swipe-hint">图表可横向滑动</div>
+<div class="diagram-scroll">
+<svg id="svg" viewBox="0 0 1180 760" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="在线订单处理系统架构图">
+<defs>
+  <marker id="arr-read" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--read)"/></marker>
+  <marker id="arr-write" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--write)"/></marker>
+  <marker id="arr-ctrl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--ctrl)"/></marker>
+  <marker id="arr-data" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--data)"/></marker>
+  <marker id="arr-sim" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--sim)"/></marker>
+</defs>
+
+<!-- 分区 -->
+<rect class="zone" x="20" y="60" width="230" height="300" fill="var(--zone-browser)"/>
+<text class="zone-title" x="36" y="84">用户浏览器（前端）</text>
+<rect class="zone" x="290" y="40" width="560" height="600" fill="var(--zone-core)"/>
+<text class="zone-title" x="306" y="64">订单核心后端 · demo.order（示例模块）</text>
+<rect class="zone" x="890" y="60" width="270" height="560" fill="var(--zone-third)"/>
+<text class="zone-title" x="906" y="84">第三方开放平台（示例）</text>
+<rect class="zone" x="290" y="660" width="560" height="80" fill="var(--zone-db)"/>
+<text class="zone-title" x="306" y="684">MySQL · demo_order_* 八表</text>
+<text class="zone-title" x="306" y="706" style="font-weight:400">任务 / 尝试回执 / 行租约 / 账号 lane / 闸门 / 影子对照 / 规则库 等</text>
+
+<!-- 浏览器 -->
+<g class="box" data-id="fe-page"><rect x="40" y="110" width="190" height="64"/>
+  <text class="t" x="52" y="132">OrderPage</text>
+  <text class="s" x="52" y="150">商品市场 · 我的订单</text>
+  <text class="s" x="52" y="164">关注任务 · 审计</text></g>
+<g class="box" data-id="fe-confirm"><rect x="40" y="210" width="190" height="56"/>
+  <text class="t" x="52" y="232">ConfirmDialog 人工壳</text>
+  <text class="s" x="52" y="250">仅人工发起/低置信时打开</text></g>
+<g class="box" data-id="fe-queue"><rect x="40" y="290" width="190" height="48"/>
+  <text class="t" x="52" y="310">候选队列 Top-3</text>
+  <text class="s" x="52" y="326">约束唯一来源＝关注任务</text></g>
+
+<!-- Core 读侧 -->
+<g class="box" data-id="ctrl"><rect x="310" y="90" width="180" height="50"/>
+  <text class="t" x="322" y="110">OrderController</text>
+  <text class="s" x="322" y="128">API 入口＋租户权限校验</text></g>
+<g class="box" data-id="poller"><rect x="310" y="180" width="180" height="64"/>
+  <text class="t" x="322" y="200">OrderPoller</text>
+  <text class="s" x="322" y="216">每秒醒 · 保温调度</text>
+  <text class="s" x="322" y="230">RUNNING 任务常驻保温</text></g>
+<g class="box" data-id="snap"><rect x="310" y="280" width="180" height="76"/>
+  <text class="t" x="322" y="300">OrderSnapshots</text>
+  <text class="s" x="322" y="316">单飞 · 4 拉取线程</text>
+  <text class="s" x="322" y="330">快照原子替换＋itemId diff</text>
+  <text class="s" x="322" y="344">30s 冷冻近似</text></g>
+
+<!-- Core 写侧 -->
+<g class="box" data-id="tasks"><rect x="560" y="90" width="120" height="50"/>
+  <text class="t" x="572" y="110">OrderTasks</text>
+  <text class="s" x="572" y="128">关注任务 CRUD</text></g>
+<g class="box" data-id="matcher"><rect x="560" y="180" width="120" height="64"/>
+  <text class="t" x="572" y="200">OrderMatcher</text>
+  <text class="s" x="572" y="216">事件驱动匹配</text>
+  <text class="s" x="572" y="230">O(行数) 单趟</text></g>
+<g class="box" data-id="claims"><rect x="560" y="280" width="120" height="76"/>
+  <text class="t" x="572" y="300">OrderClaims</text>
+  <text class="s" x="572" y="316">幂等→限额→写</text>
+  <text class="s" x="572" y="330">→回执分类</text>
+  <text class="s" x="572" y="344">→回读回灌</text></g>
+<g class="box" data-id="lanes"><rect x="710" y="280" width="120" height="76"/>
+  <text class="t" x="722" y="300">OrderLanes</text>
+  <text class="s" x="722" y="316">itemId 行租约</text>
+  <text class="s" x="722" y="330">账号 lane 串行</text>
+  <text class="s" x="722" y="344">全局在途 ≤32</text></g>
+<g class="box" data-id="risk"><rect x="710" y="180" width="120" height="64"/>
+  <text class="t" x="722" y="200">RiskChecker</text>
+  <text class="s" x="722" y="216">规则库校验</text>
+  <text class="s" x="722" y="230">影子对照落盘</text></g>
+<g class="box" data-id="gate"><rect x="710" y="90" width="120" height="50"/>
+  <text class="t" x="722" y="110">双闸门</text>
+  <text class="s" x="722" y="128">下单开 · 自动默认关</text></g>
+
+<!-- Core 底座 -->
+<g class="box" data-id="vault"><rect x="310" y="420" width="180" height="56"/>
+  <text class="t" x="322" y="442">SessionVault 凭据托管</text>
+  <text class="s" x="322" y="460">核心后端唯一持有者</text></g>
+<g class="box" data-id="client"><rect x="560" y="420" width="270" height="56"/>
+  <text class="t" x="572" y="442">OrderClient → GatewayClient</text>
+  <text class="s" x="572" y="460">统一端点族参数化 · Bearer 出域</text></g>
+<g class="box" data-id="sim"><rect x="310" y="520" width="180" height="50"/>
+  <text class="t" x="322" y="540">MockSource 仿真源</text>
+  <text class="s" x="322" y="558">force-mock=false 未挂载</text></g>
+<g class="box" data-id="props"><rect x="560" y="520" width="270" height="50"/>
+  <text class="t" x="572" y="540">OrderProps 外置参数</text>
+  <text class="s" x="572" y="558">10s 下限 · 30s 空闲 · 重试 3 · τ-auto 0.85</text></g>
+
+<!-- 第三方 -->
+<g class="box" data-id="ep-market"><rect x="910" y="110" width="230" height="54"/>
+  <text class="t" x="922" y="132">listItems</text>
+  <text class="s" x="922" y="150">全量商品 pageSize=1000</text></g>
+<g class="box" data-id="ep-challenge"><rect x="910" y="190" width="230" height="54"/>
+  <text class="t" x="922" y="212">createChallenge</text>
+  <text class="s" x="922" y="230">人机校验挑战＋一次性 token</text></g>
+<g class="box" data-id="ep-save"><rect x="910" y="270" width="230" height="54"/>
+  <text class="t" x="922" y="292">submitOrder</text>
+  <text class="s" x="922" y="310">下单提交 · 校验答案请求头</text></g>
+<g class="box" data-id="ep-mine"><rect x="910" y="350" width="230" height="54"/>
+  <text class="t" x="922" y="372">queryMyOrders</text>
+  <text class="s" x="922" y="390">我的订单终态回读</text></g>
+<g class="box" data-id="ep-limit"><rect x="910" y="430" width="230" height="54"/>
+  <text class="t" x="922" y="452">getQuota</text>
+  <text class="s" x="922" y="470">逐单实时限额 minQty</text></g>
+<g class="box" data-id="ep-meta"><rect x="910" y="510" width="230" height="54"/>
+  <text class="t" x="922" y="532">getState · initUnits · initInfo</text>
+  <text class="s" x="922" y="550">窗口与元信息 · 进程内缓存</text></g>
+
+<!-- 链路 -->
+<path class="edge read" data-from="fe-page" data-to="ctrl" data-num="1" d="M230 120 L268 120 L268 105 L310 105" marker-end="url(#arr-read)"/>
+<path class="edge read" data-from="ctrl" data-to="snap" data-num="1" d="M310 128 L300 128 L300 300 L310 300" marker-end="url(#arr-read)"/>
+<path class="edge read" data-from="poller" data-to="snap" data-num="2" d="M400 244 L400 280" marker-end="url(#arr-read)"/>
+<path class="edge read" data-from="snap" data-to="client" data-num="3" d="M400 356 L400 400 L580 400 L580 420" marker-end="url(#arr-read)"/>
+<path class="edge read" data-from="client" data-to="ep-market" data-num="3" d="M830 428 L910 137" marker-end="url(#arr-read)"/>
+<path class="edge read" data-from="snap" data-to="matcher" data-num="4" d="M490 300 L525 300 L525 212 L560 212" marker-end="url(#arr-read)"/>
+<path class="edge ctrl" data-from="tasks" data-to="matcher" data-num="4" d="M620 140 L620 180" marker-end="url(#arr-ctrl)"/>
+<path class="edge read" data-from="matcher" data-to="fe-queue" data-num="4" d="M620 244 L620 390 L408 390 M392 390 L255 390 L255 314 L230 314" marker-end="url(#arr-read)"/>
+<path class="edge write" data-from="fe-page" data-to="ctrl" data-num="5" d="M230 150 L276 150 L276 125 L310 125" marker-end="url(#arr-write)"/>
+<path class="edge write" data-from="ctrl" data-to="claims" data-num="5" d="M400 140 L400 165 L545 165 L545 318 L560 318" marker-end="url(#arr-write)"/>
+<path class="edge write" data-from="client" data-to="ep-limit" data-num="5" d="M830 460 L910 457" marker-end="url(#arr-write)"/>
+<path class="edge write" data-from="claims" data-to="lanes" data-num="6" d="M680 318 L710 318" marker-end="url(#arr-write)"/>
+<path class="edge write" data-from="claims" data-to="risk" data-num="7" d="M680 300 L695 300 L695 212 L710 212" marker-end="url(#arr-write)"/>
+<path class="edge write" data-from="client" data-to="ep-challenge" data-num="7" d="M830 436 L910 217" marker-end="url(#arr-write)"/>
+<path class="edge write" data-from="fe-confirm" data-to="ctrl" data-num="7" d="M230 238 L284 238 L284 135 L310 135" marker-end="url(#arr-write)"/>
+<path class="edge write" data-from="claims" data-to="client" data-num="8" d="M660 356 L660 420" marker-end="url(#arr-write)"/>
+<path class="edge write" data-from="client" data-to="ep-save" data-num="8" d="M830 444 L910 297" marker-end="url(#arr-write)"/>
+<path class="edge write" data-from="client" data-to="ep-mine" data-num="8" d="M830 452 L910 377" marker-end="url(#arr-write)"/>
+<path class="edge ctrl" data-from="vault" data-to="client" data-num="9" d="M490 448 L560 448" marker-end="url(#arr-ctrl)"/>
+<path class="edge data" data-from="core-zone" data-to="db-zone" data-num="10" d="M400 640 L400 660" marker-end="url(#arr-data)"/>
+<path class="edge sim" data-from="sim" data-to="client" data-num="0" d="M490 545 L520 545 L520 460 L560 460" marker-end="url(#arr-sim)"/>
+
+<!-- 链路标签 -->
+<text class="elabel read" data-num="1" x="240" y="112">①</text>
+<text class="elabel read" data-num="1" x="304" y="220">①</text>
+<text class="elabel read" data-num="2" x="408" y="266">②</text>
+<text class="elabel read" data-num="3" x="470" y="414">③</text>
+<text class="elabel read" data-num="3" x="862" y="276">③</text>
+<text class="elabel read" data-num="4" x="531" y="260">④</text>
+<text class="elabel read" data-num="4" x="300" y="384">④ 候选</text>
+<text class="elabel write" data-num="5" x="244" y="166">⑤</text>
+<text class="elabel write" data-num="5" x="462" y="160">⑤ 发起下单</text>
+<text class="elabel write" data-num="5" x="862" y="452">⑤</text>
+<text class="elabel write" data-num="6" x="684" y="310">⑥</text>
+<text class="elabel write" data-num="7" x="699" y="262">⑦</text>
+<text class="elabel write" data-num="7" x="862" y="320">⑦</text>
+<text class="elabel write" data-num="7" x="248" y="252">⑦ 人点</text>
+<text class="elabel write" data-num="8" x="668" y="394">⑧</text>
+<text class="elabel write" data-num="8" x="862" y="364">⑧</text>
+<text class="elabel write" data-num="8" x="862" y="408">⑧ 回读</text>
+<text class="elabel ctrl" data-num="9" x="512" y="440">⑨</text>
+<text class="elabel data" data-num="10" x="408" y="654">⑩</text>
+<text class="elabel sim" data-num="0" x="528" y="538">仿真·未挂载</text>
+</svg>
+</div>
+
+<div class="info-panel" id="info" aria-live="polite">点击图中任意方框或编号链路，这里显示对应说明。当前示例状态：<b>自动下单双闸门默认关</b>，只保温扫描＋人工点选下单。</div>
+
+<ol class="legend-list" id="legend">
+<li data-num="1"><span class="n" style="color:var(--read)">① 看盘/刷新</span><span class="d">页面请求先读内存共享快照（读无锁），不直接打平台；同键同周期只允许一次在途拉取，其余请求共享同一份结果。</span></li>
+<li data-num="2"><span class="n" style="color:var(--read)">② 保温轮询</span><span class="d">Poller 每秒醒一次：有人看的页键保温（90 秒无人访问即停），RUNNING 任务常驻。每键间隔下限 10 秒、空闲 30 秒；撞限流自动退避（间隔＋2 秒×连击数）。</span></li>
+<li data-num="3"><span class="n" style="color:var(--read)">③ 全量拉取＋diff</span><span class="d">listItems 空筛选即全量，pageSize=1000 一次拉完，超限自动翻页补拉（上限 10 页并告警）。新旧快照按 itemId 差分出新单/改量/消失事件；快照不可变、原子替换。</span></li>
+<li data-num="4"><span class="n" style="color:var(--read)">④ 任务匹配→候选</span><span class="d">约束唯一来源＝关注任务（量/价/时段/日期）。Matcher 对事件做 O(行数) 单趟匹配，同约束共享结果，右栏展示 Top-3 候选；页面不再重复输入量价。</span></li>
+<li data-num="5"><span class="n" style="color:var(--write)">⑤ 发起下单</span><span class="d">人工点选或任务自动（须下单闸＋自动闸＋校验达标三重通过）。幂等键防同单重复发起；发起前逐单实时核 getQuota.minQty 限额终核。</span></li>
+<li data-num="6"><span class="n" style="color:var(--write)">⑥ 仲裁三件套</span><span class="d">itemId 行租约（防两人同下一单）＋账号 lane 串行预约（防同账号并发写）＋全局在途上限 32。行租约与 lane 同事务，任一失败整体回滚。</span></li>
+<li data-num="7"><span class="n" style="color:var(--write)">⑦ 人机校验链路</span><span class="d">createChallenge 拿挑战＋一次性 token；RiskChecker 规则库校验并影子对照落盘。高置信走后端直提（无图形界面）；低置信/人工模式开壳确认。token 一次性，答错必换新挑战。</span></li>
+<li data-num="8"><span class="n" style="color:var(--write)">⑧ 提交＋三态＋回读</span><span class="d">submitOrder 回执分类：成功→queryMyOrders 终态回读→回执落库＋回灌快照；校验失败→换挑战重试（预算 3 次）；超时→UNKNOWN 挂起人工核对，禁止自动重试。</span></li>
+<li data-num="9"><span class="n" style="color:var(--ctrl)">⑨ 凭据出域</span><span class="d">会话凭据由核心后端唯一持有（SessionVault），写请求仅 Bearer＋TENANT-ID 出域；凭据不落前端、不进日志。</span></li>
+<li data-num="10"><span class="n" style="color:var(--data)">⑩ 八表落库</span><span class="d">任务、尝试回执、行租约、lane、闸门、影子对照、规则库等全程持久化；审计页签可查每笔 by=人工/自动＋置信度＋耗时。</span></li>
+<li data-num="0"><span class="n" style="color:var(--sim)">仿真源（未挂载）</span><span class="d">MockSource 与真实接口同形，force-mock 开关默认 false、从未挂载；仅验收/演练时切换，线上恒走真实平台。</span></li>
+</ol>
+
+<p class="note">本图为技能自测用脱敏示例：所有系统名、接口名、参数均为虚构演示数据，不对应任何真实业务。自动下单双闸默认关（auto-enabled=false）；轮询下限与限流退避为设计值。</p>
+</div>
+
+<script>
+(function(){
+  var svg=document.getElementById('svg'), info=document.getElementById('info');
+  var boxes=[].slice.call(svg.querySelectorAll('.box'));
+  var edges=[].slice.call(svg.querySelectorAll('.edge'));
+  var labels=[].slice.call(svg.querySelectorAll('.elabel'));
+  var selected=null, off={};
+
+  var nodeInfo={
+    'fe-page':'<b>OrderPage（前端）</b>：四页签＝商品市场/我的订单/关注任务/审计。左表表头排序＋分批渲染，不做后端翻页（平台单页全拉）；右栏候选队列 Top-3 由任务驱动。',
+    'fe-confirm':'<b>ConfirmDialog 人工壳</b>：复刻平台点选交互。只在人工发起或自动校验低置信时打开；自动路径不经过图形界面。',
+    'fe-queue':'<b>候选队列 Top-3</b>：约束唯一来源＝关注任务，面板只读摘要＋编辑入口＋每卡人工兜底按钮，禁止重复量价输入。',
+    'ctrl':'<b>OrderController</b>：/api/demo/tenants/{tenant}/orders 入口，market/refresh/tasks/queue/claim/confirm/auto/attempts/audit/gate 全量端点；租户隔离＋功能位校验。',
+    'poller':'<b>OrderPoller</b>：定时每秒 tick。页键 90 秒无访问剔除；RUNNING 任务键常驻。到点才拉，快照新鲜度不足一个间隔则跳过；限流退避、失败只告警不重试风暴。',
+    'snap':'<b>OrderSnapshots</b>：键＝租户:账号:序列:品类。single-flight 同键去重，4 线程池拉取；快照不可变原子替换、读无锁；itemId 四事件 diff＋30 秒冷冻近似（新单保护期）。',
+    'tasks':'<b>OrderTasks</b>：关注任务 CRUD＋状态机（RUNNING/暂停等），修订号防并发覆盖。任务是匹配约束与自动下单的唯一来源。',
+    'matcher':'<b>OrderMatcher</b>：事件驱动候选匹配，O(行数) 单趟、同约束共享。输出 Queue＝任务＋候选 cands＋出局 out。',
+    'claims':'<b>OrderClaims</b>：写链路编排＝幂等→闸门→限额终核→租约/lane→createChallenge→影子/自动→submitOrder 三态分类→queryMyOrders 回读→回灌快照。UNKNOWN 超时挂起人工核对，禁止自动重试。',
+    'lanes':'<b>OrderLanes</b>：全局 Semaphore(32) 在途上限；itemId 行租约＋账号 lane 预约同事务（串行间隔、退避计数），任一失败整体回滚。',
+    'risk':'<b>RiskChecker</b>：规则库校验（未见规则绝不猜）；τ-auto 0.85 / τ-fallback 0.60 / margin 0.15；每次预测影子落盘，人工答案回填作对照。auto-enabled 默认 false。',
+    'gate':'<b>双闸门 demo_order_gate</b>：tradeEnabled 默认开（人工下单可用）；autoEnabled 默认关（任务自动下单须另行开启＋校验达标复核）。运维可应急关闭。',
+    'vault':'<b>SessionVault 凭据托管</b>：核心后端唯一持有者；accessToken 内存租约出域，写请求头仅 Bearer＋TENANT-ID。凭据不进前端、日志、发布包。',
+    'client':'<b>OrderClient → GatewayClient</b>：同一端点族按 seqId 参数化；窗口与元信息取 getState/initUnits/initInfo，进程内缓存。',
+    'sim':'<b>MockSource 仿真源</b>：与真实接口同形的模拟实现；force-mock 默认 false，从未挂载。仅验收/演练切换。',
+    'props':'<b>OrderProps 外置参数</b>：poll 10s 下限（硬地板）、idle 30s、冷冻 30s、写超时 20s、校验重试预算 3、τ/margin、双闸与仿真开关。定标后只改配置不改代码。',
+    'ep-market':'<b>listItems</b>：空筛选即全量，pageSize=1000 单页拉完；totalSize 分钟级变动，快照须注抓取时刻。',
+    'ep-challenge':'<b>createChallenge</b>：下发点选式人机校验（挑战图＋一次性 token）；绑定 itemId，窗口外在此阶段即被业务拒绝。',
+    'ep-save':'<b>submitOrder</b>：提交体 seqId/qty/unitId/itemId；校验答案走请求头。失败三态可区分。',
+    'ep-mine':'<b>queryMyOrders</b>：我的订单终态回读＋汇总；写后并发回读可能先见旧快照，必须核最终状态。',
+    'ep-limit':'<b>getQuota</b>：逐单实时限额终核，minQty 取各项最小值；分时段约束时段级共享且随时间变。',
+    'ep-meta':'<b>getState / initUnits / initInfo</b>：窗口时间对（autoRefresh=0 须自建轮询）、单元列表、交付 span。端点族归属按契约判。',
+    'core-zone':'<b>订单核心后端</b>：order 包 12 类（示例），读共享单飞＋任务匹配＋行租约/lane 仲裁＋双闸自动链。',
+    'db-zone':'<b>MySQL demo_order_* 八表</b>：任务/尝试回执/行租约/lane/闸门/影子对照/规则库等；审计可追溯每笔发起。'
+  };
+  var edgeInfo={
+    '1':'<b>① 看盘/刷新</b>：页面→Controller→共享快照。读无锁、不直接打平台；同键同周期单飞去重。',
+    '2':'<b>② 保温轮询</b>：每秒 tick；页键 90s TTL、RUNNING 常驻；每键 ≥10s（空闲 30s），限流退避＋2s×连击。',
+    '3':'<b>③ 全量拉取＋diff</b>：4 线程单飞→listItems pageSize=1000，超限自动翻页；itemId 差分事件。',
+    '4':'<b>④ 任务匹配→候选</b>：快照事件＋任务约束→Matcher 单趟匹配→右栏 Top-3。',
+    '5':'<b>⑤ 发起下单</b>：人工/自动（三重闸）→幂等键→getQuota 逐单限额终核。',
+    '6':'<b>⑥ 仲裁三件套</b>：行租约＋账号 lane＋全局 32，同事务回滚保护。',
+    '7':'<b>⑦ 人机校验链路</b>：createChallenge→RiskChecker 校验＋影子；高置信后端直提，低置信开人工壳；答错必换挑战（token 一次性）。',
+    '8':'<b>⑧ 提交＋三态＋回读</b>：submitOrder→成功回读 queryMyOrders→回灌；校验失败换挑战重试≤3；超时 UNKNOWN 禁自动重试。',
+    '9':'<b>⑨ 凭据出域</b>：SessionVault→Bearer＋TENANT-ID，核心后端唯一持有。',
+    '10':'<b>⑩ 八表落库</b>：任务/回执/租约/lane/闸门/影子/规则库持久化，审计页签可查。',
+    '0':'<b>仿真源（未挂载）</b>：force-mock=false，线上恒走真实平台；仅验收/演练切换。'
+  };
+
+  function kindOf(e){return e.classList.contains('read')?'read':e.classList.contains('write')?'write':e.classList.contains('ctrl')?'ctrl':e.classList.contains('data')?'data':'sim';}
+  function clearFocus(){svg.classList.remove('has-sel');boxes.forEach(function(b){b.classList.remove('hl');});edges.forEach(function(e){e.classList.remove('hl');});labels.forEach(function(l){l.classList.remove('hl');});}
+  function focusNode(id){
+    clearFocus();svg.classList.add('has-sel');
+    boxes.forEach(function(b){if(b.dataset.id===id)b.classList.add('hl');});
+    edges.forEach(function(e){
+      if(e.dataset.from===id||e.dataset.to===id){
+        e.classList.add('hl');
+        boxes.forEach(function(b){if(b.dataset.id===e.dataset.from||b.dataset.id===e.dataset.to)b.classList.add('hl');});
+        labels.forEach(function(l){if(l.dataset.num===e.dataset.num&&l.dataset.num!=='0')l.classList.add('hl');});
+      }
+    });
+  }
+  function focusNum(num){
+    clearFocus();svg.classList.add('has-sel');
+    edges.forEach(function(e){
+      if(e.dataset.num===num){
+        e.classList.add('hl');
+        boxes.forEach(function(b){if(b.dataset.id===e.dataset.from||b.dataset.id===e.dataset.to)b.classList.add('hl');});
+      }
+    });
+    labels.forEach(function(l){if(l.dataset.num===num)l.classList.add('hl');});
+  }
+  boxes.forEach(function(b){
+    b.addEventListener('click',function(ev){ev.stopPropagation();selected=b.dataset.id;focusNode(selected);info.innerHTML=nodeInfo[selected]||'';});
+    b.addEventListener('mouseenter',function(){if(!selected)focusNode(b.dataset.id);});
+    b.addEventListener('mouseleave',function(){if(!selected)clearFocus();});
+  });
+  edges.forEach(function(e){
+    e.addEventListener('click',function(ev){ev.stopPropagation();selected='num:'+e.dataset.num;focusNum(e.dataset.num);info.innerHTML=edgeInfo[e.dataset.num]||'';});
+  });
+  labels.forEach(function(l){
+    l.addEventListener('click',function(ev){ev.stopPropagation();selected='num:'+l.dataset.num;focusNum(l.dataset.num);info.innerHTML=edgeInfo[l.dataset.num]||'';});
+  });
+  svg.addEventListener('click',function(){selected=null;clearFocus();});
+  document.getElementById('btn-reset').addEventListener('click',function(){selected=null;clearFocus();info.innerHTML='点击图中任意方框或编号链路，这里显示对应说明。';});
+  document.getElementById('legend').addEventListener('click',function(ev){
+    var li=ev.target.closest('li');if(!li)return;
+    selected='num:'+li.dataset.num;focusNum(li.dataset.num);info.innerHTML=edgeInfo[li.dataset.num]||'';
+    document.querySelector('.diagram-scroll').scrollIntoView({behavior:'smooth',block:'nearest'});
+  });
+  document.getElementById('chips').addEventListener('click',function(ev){
+    var chip=ev.target.closest('.chip');if(!chip)return;
+    var k=chip.dataset.kind;off[k]=!off[k];chip.classList.toggle('off',off[k]);
+    edges.forEach(function(e){if(kindOf(e)===k)e.style.display=off[k]?'none':'';});
+    labels.forEach(function(l){
+      var cls=l.classList;var lk=cls.contains('read')?'read':cls.contains('write')?'write':cls.contains('ctrl')?'ctrl':cls.contains('data')?'data':'sim';
+      if(lk===k)l.style.display=off[k]?'none':'';
+    });
+  });
+  document.getElementById('btn-theme').addEventListener('click',function(){
+    var html=document.documentElement;
+    var cur=html.getAttribute('data-theme')||(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+    html.setAttribute('data-theme',cur==='dark'?'light':'dark');
+  });
+  var editMode=false;
+  document.getElementById('btn-edit').addEventListener('click',function(){
+    editMode=!editMode;this.setAttribute('aria-pressed',String(editMode));
+    this.textContent='编辑模式：'+(editMode?'开':'关');
+    svg.classList.toggle('editing',editMode);
+  });
+  function startEdit(target,x,y){
+    var input=document.createElement('input');
+    input.value=target.textContent;
+    input.style.cssText='position:fixed;left:'+x+'px;top:'+y+'px;font:12px inherit;padding:4px 8px;border:2px solid var(--accent);background:var(--bg);color:var(--fg);z-index:1000;min-width:120px;border-radius:6px';
+    document.body.appendChild(input);input.focus();input.select();
+    var done=false;
+    function commit(){if(done)return;done=true;target.textContent=input.value;input.remove();}
+    input.addEventListener('blur',commit);
+    input.addEventListener('keydown',function(e){if(e.key==='Enter')commit();if(e.key==='Escape'){done=true;input.remove();}});
+  }
+  svg.addEventListener('dblclick',function(e){
+    var t=e.target.closest('text');if(!t)return;
+    e.stopPropagation();startEdit(t,e.clientX,e.clientY);
+  });
+  svg.addEventListener('click',function(e){
+    if(!editMode)return;
+    var t=e.target.closest('text');if(!t)return;
+    e.stopPropagation();startEdit(t,e.clientX,e.clientY);
+  },true);
+  document.getElementById('btn-export').addEventListener('click',function(){
+    var clone=svg.cloneNode(true);
+    clone.setAttribute('xmlns','http://www.w3.org/2000/svg');
+    var srcEls=svg.querySelectorAll('*'),dstEls=clone.querySelectorAll('*');
+    var props=['fill','stroke','stroke-width','stroke-dasharray','opacity','font-size','font-weight','font-family','paint-order','display'];
+    for(var i=0;i<srcEls.length;i++){
+      var cs=getComputedStyle(srcEls[i]),st='';
+      for(var j=0;j<props.length;j++){var v=cs.getPropertyValue(props[j]);if(v)st+=props[j]+':'+v+';';}
+      dstEls[i].setAttribute('style',st);
+      dstEls[i].removeAttribute('class');
+    }
+    var bg=document.createElementNS('http://www.w3.org/2000/svg','rect');
+    bg.setAttribute('x','0');bg.setAttribute('y','0');bg.setAttribute('width','1180');bg.setAttribute('height','760');
+    bg.setAttribute('style','fill:'+getComputedStyle(document.body).backgroundColor);
+    clone.insertBefore(bg,clone.firstChild);
+    var xml=new XMLSerializer().serializeToString(clone);
+    var blob=new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n'+xml],{type:'image/svg+xml'});
+    var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='demo-order-logic.svg';a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+  });
+})();
+</script>
+</body>
+</html>

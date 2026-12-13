@@ -1,6 +1,6 @@
 ---
 name: interactive-architecture-diagram
-version: 1.1.0
+version: 1.1.1
 description: 创建可交互、可编辑的架构图、逻辑图、流程图等可视化图表，输出为离线 HTML 文件。支持深浅色主题、点击高亮、图例过滤、SVG 导出、文字编辑。当用户需要可视化系统架构、业务流程、数据流向、环境边界时使用。
 ---
 
@@ -282,15 +282,6 @@ function exportWithEdits() {
 - [ ] 双击任意文字可编辑，Enter 提交，Escape 取消
 - [ ] 编辑模式开关正常切换，编辑后导出包含修改
 
-## 参考实现
-
-完整示例见 `/Users/kidd/Desktop/Dev/TradeX/output/architecture/environment-boundaries.html`，包含：
-- 六方环境框线图（Mac、WSL2、LZ、公网、my_dev、IMPTC）
-- 八条编号链路 + 两条内部回环
-- 图例过滤、端口标注切换、SVG 导出
-- 点击方框高亮链路 + 跳转详细说明
-- 深浅色主题、响应式布局
-
 ## 何时不用
 
 - 静态结构图（节点+连线就能讲清）：用 Mermaid 代码块
@@ -304,6 +295,7 @@ function exportWithEdits() {
 
 | 版本 | 变更 |
 |---|---|
+| 1.1.1 | 发布整理：移除作者本机参考路径与本地安装说明，不改变产出行为 |
 | 1.1.0 | 新增「文字编辑」：双击编辑任意文字、编辑模式开关、编辑后导出含修改 |
 | 1.0.0 | 初版：点击高亮、悬停预览、图例过滤、SVG 导出、深浅色主题 |
 
@@ -312,9 +304,3 @@ function exportWithEdits() {
 - **修订号**（1.1.0 → 1.1.1）：只改错别字、补充说明，不改变产出行为
 - **次版本号**（1.1.0 → 1.2.0）：新增能力，既有产出的结构与交互不变
 - **主版本号**（1.1.0 → 2.0.0）：改变输出结构或既有交互，旧图需重新生成
-
-本技能在本机装了三份，升级必须同步且版本号一致：
-
-- Qoder：`~/.qoder/skills/interactive-architecture-diagram/SKILL.md`
-- Codex：`~/.codex/skills/interactive-architecture-diagram/SKILL.md`
-- Qoder CN：插件包 `~/.qoder-cn/plugins/cache/local/interactive-architecture-diagram/<版本>/`，目录名与包内 `plugin.json` 的 `version` 同步改，并更新 `~/.qoder-cn/plugins/installed_plugins_v2.json` 中该条目的 `installPath` 与 `version`
