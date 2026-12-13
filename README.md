@@ -55,3 +55,16 @@
 | 1.1.1 | 发布整理：移除作者本机参考路径与本地安装说明；明确导出 SVG 需清除含 var(--) 的呈现属性 |
 | 1.1.0 | 新增文字编辑：双击编辑、编辑模式开关、编辑后导出含修改 |
 | 1.0.0 | 初版：点击高亮、悬停预览、图例过滤、SVG 导出、深浅色主题 |
+
+## 仓库结构与维护
+
+本目录（`publish_skills/interactive-architecture-diagram/`）是**唯一 git 工作副本**，remote 为 `MarsK1DD/interactive-architecture-diagram`（main）。
+
+```
+SKILL.md                  技能本体（frontmatter version 为提交版本）
+README.md                 说明与在线预览链接
+examples/                 脱敏示例图（GitHub Pages 在线预览源）
+selftest/                 自测报告 md/pdf 与脱敏截图证据
+```
+
+维护流程：在本目录编辑 → 提交并推送 → 将 `SKILL.md` 同步到各安装副本（`~/.qoder/skills/`、`~/.codex/skills/`、`~/.qoder-cn/plugins/cache/local/`）。安装副本**不含 .git**，不做 git 操作。
