@@ -214,7 +214,7 @@ svg.has-sel .elabel:not(.hl){opacity:.12}
 <path class="edge read" data-from="client" data-to="ep-market" data-num="3" d="M830 428 L910 137" marker-end="url(#arr-read)"/>
 <path class="edge read" data-from="snap" data-to="matcher" data-num="4" d="M490 300 L525 300 L525 212 L560 212" marker-end="url(#arr-read)"/>
 <path class="edge ctrl" data-from="tasks" data-to="matcher" data-num="4" d="M620 140 L620 180" marker-end="url(#arr-ctrl)"/>
-<path class="edge read" data-from="matcher" data-to="fe-queue" data-num="4" d="M620 244 L620 390 L408 390 M392 390 L255 390 L255 314 L230 314" marker-end="url(#arr-read)"/>
+<path class="edge read" data-from="matcher" data-to="fe-queue" data-num="4" d="M560 230 L540 230 L540 390 L408 390 M392 390 L255 390 L255 314 L230 314" marker-end="url(#arr-read)"/>
 <path class="edge write" data-from="fe-page" data-to="ctrl" data-num="5" d="M230 150 L276 150 L276 125 L310 125" marker-end="url(#arr-write)"/>
 <path class="edge write" data-from="ctrl" data-to="claims" data-num="5" d="M400 140 L400 165 L545 165 L545 318 L560 318" marker-end="url(#arr-write)"/>
 <path class="edge write" data-from="client" data-to="ep-limit" data-num="5" d="M830 460 L910 457" marker-end="url(#arr-write)"/>
@@ -231,7 +231,7 @@ svg.has-sel .elabel:not(.hl){opacity:.12}
 
 <!-- 链路标签 -->
 <text class="elabel read" data-num="1" x="240" y="112">①</text>
-<text class="elabel read" data-num="1" x="304" y="220">①</text>
+<text class="elabel read" data-num="1" x="288" y="220">①</text>
 <text class="elabel read" data-num="2" x="408" y="266">②</text>
 <text class="elabel read" data-num="3" x="470" y="414">③</text>
 <text class="elabel read" data-num="3" x="862" y="276">③</text>
@@ -249,7 +249,7 @@ svg.has-sel .elabel:not(.hl){opacity:.12}
 <text class="elabel write" data-num="8" x="862" y="408">⑧ 回读</text>
 <text class="elabel ctrl" data-num="9" x="512" y="440">⑨</text>
 <text class="elabel data" data-num="10" x="408" y="654">⑩</text>
-<text class="elabel sim" data-num="0" x="528" y="538">仿真·未挂载</text>
+<text class="elabel sim" data-num="0" x="524" y="508">仿真·未挂载</text>
 </svg>
 </div>
 
@@ -410,6 +410,7 @@ svg.has-sel .elabel:not(.hl){opacity:.12}
       for(var j=0;j<props.length;j++){var v=cs.getPropertyValue(props[j]);if(v)st+=props[j]+':'+v+';';}
       dstEls[i].setAttribute('style',st);
       dstEls[i].removeAttribute('class');
+      ['fill','stroke'].forEach(function(a){var v=dstEls[i].getAttribute(a);if(v&&v.indexOf('var(')>=0)dstEls[i].removeAttribute(a);});
     }
     var bg=document.createElementNS('http://www.w3.org/2000/svg','rect');
     bg.setAttribute('x','0');bg.setAttribute('y','0');bg.setAttribute('width','1180');bg.setAttribute('height','760');

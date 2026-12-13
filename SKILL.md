@@ -139,6 +139,7 @@ function exportSVG() {
   const clone = svg.cloneNode(true);
   // 遍历所有元素，getComputedStyle 解析 CSS 变量
   // 内联 fill、stroke、opacity 等属性
+  // 移除仍含 var(--) 的 fill/stroke 呈现属性（marker、分区矩形），避免变量残留
   // 添加背景矩形
   // 序列化为 XML，Blob 下载
 }
@@ -295,7 +296,7 @@ function exportWithEdits() {
 
 | 版本 | 变更 |
 |---|---|
-| 1.1.1 | 发布整理：移除作者本机参考路径与本地安装说明，不改变产出行为 |
+| 1.1.1 | 发布整理：移除作者本机参考路径与本地安装说明；明确导出 SVG 需清除含 var(--) 的呈现属性 |
 | 1.1.0 | 新增「文字编辑」：双击编辑任意文字、编辑模式开关、编辑后导出含修改 |
 | 1.0.0 | 初版：点击高亮、悬停预览、图例过滤、SVG 导出、深浅色主题 |
 
